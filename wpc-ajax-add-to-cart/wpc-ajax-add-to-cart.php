@@ -3,23 +3,23 @@
  * Plugin Name: WPC AJAX Add to Cart for WooCommerce
  * Plugin URI: https://wpclever.net/
  * Description: AJAX add to cart for WooCommerce products.
- * Version: 2.2.1
+ * Version: 2.2.2
  * Author: WPClever
  * Author URI: https://wpclever.net
  * Text Domain: wpc-ajax-add-to-cart
  * Domain Path: /languages/
  * Requires Plugins: woocommerce
  * Requires at least: 4.0
- * Tested up to: 6.9
+ * Tested up to: 7.0
  * WC requires at least: 3.0
- * WC tested up to: 10.7
+ * WC tested up to: 10.8
  * License: GPLv2 or later
  * License URI: http://www.gnu.org/licenses/gpl-2.0.html
  */
 
 defined( 'ABSPATH' ) || exit;
 
-! defined( 'WOOAA_VERSION' ) && define( 'WOOAA_VERSION', '2.2.1' );
+! defined( 'WOOAA_VERSION' ) && define( 'WOOAA_VERSION', '2.2.2' );
 ! defined( 'WOOAA_LITE' ) && define( 'WOOAA_LITE', __FILE__ );
 ! defined( 'WOOAA_FILE' ) && define( 'WOOAA_FILE', __FILE__ );
 ! defined( 'WOOAA_URI' ) && define( 'WOOAA_URI', plugin_dir_url( __FILE__ ) );
@@ -27,11 +27,14 @@ defined( 'ABSPATH' ) || exit;
 ! defined( 'WOOAA_REVIEWS' ) && define( 'WOOAA_REVIEWS', 'https://wordpress.org/support/plugin/wpc-ajax-add-to-cart/reviews/' );
 ! defined( 'WOOAA_CHANGELOG' ) && define( 'WOOAA_CHANGELOG', 'https://wordpress.org/plugins/wpc-ajax-add-to-cart/#developers' );
 ! defined( 'WOOAA_DISCUSSION' ) && define( 'WOOAA_DISCUSSION', 'https://wordpress.org/support/plugin/wpc-ajax-add-to-cart/' );
-! defined( 'WPC_URI' ) && define( 'WPC_URI', WOOAA_URI );
 
-include 'includes/dashboard/wpc-dashboard.php';
-include 'includes/kit/wpc-kit.php';
-include 'includes/hpos.php';
+// WPC Core
+require_once __DIR__ . '/includes/wpc-core/wpc-core.php';
+wpc_core_register( [
+	'file'    => __FILE__,
+	'version' => WOOAA_VERSION,
+	'prefix'  => 'wooaa',
+] );
 
 if ( ! class_exists( 'WPCleverWooaa' ) && class_exists( 'WC_Product' ) ) {
     class WPCleverWooaa {
@@ -158,7 +161,7 @@ if ( ! class_exists( 'WPCleverWooaa' ) && class_exists( 'WC_Product' ) ) {
                     </div>
                 </div>
                 <h2></h2>
-                <?php if ( isset( $_GET['settings-updated'] ) && $_GET['settings-updated'] ) { ?>
+                <?php if ( isset( $_GET['settings-updated'] ) && sanitize_text_field( wp_unslash( $_GET['settings-updated'] ) ) ) { ?>
                     <div class="notice notice-success is-dismissible">
                         <p><?php esc_html_e( 'Settings updated.', 'wpc-ajax-add-to-cart' ); ?></p>
                     </div>
@@ -245,11 +248,11 @@ if ( ! class_exists( 'WPCleverWooaa' ) && class_exists( 'WC_Product' ) ) {
 
             $product_id        = apply_filters( 'woocommerce_add_to_cart_product_id', absint( $_POST['product_id'] ) );
             $product           = wc_get_product( $product_id );
-            $quantity          = wc_stock_amount( wp_unslash( $_POST['quantity'] ?? 1 ) );
+            $quantity          = wc_stock_amount( sanitize_text_field( wp_unslash( $_POST['quantity'] ?? 1 ) ) );
             $passed_validation = apply_filters( 'woocommerce_add_to_cart_validation', true, $product_id, $quantity );
             $product_status    = get_post_status( $product_id );
             $variation_id      = absint( $_POST['variation_id'] ?? 0 );
-            $variation         = $_POST['variation'] ?? [];
+            $variation         = isset( $_POST['variation'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['variation'] ) ) : [];
 
             if ( ! $product ) {
                 $data = [
@@ -263,7 +266,7 @@ if ( ! class_exists( 'WPCleverWooaa' ) && class_exists( 'WC_Product' ) ) {
             if ( $product->get_type() === 'grouped' ) {
                 $was_added_to_cart = false;
                 $added_to_cart     = [];
-                $items             = isset( $_REQUEST['quantity'] ) && is_array( $_REQUEST['quantity'] ) ? wp_unslash( $_REQUEST['quantity'] ) : [];
+                $items             = isset( $_REQUEST['quantity'] ) && is_array( $_REQUEST['quantity'] ) ? array_map( 'intval', wp_unslash( $_REQUEST['quantity'] ) ) : [];
 
                 if ( ! empty( $items ) ) {
                     $quantity_set = false;
