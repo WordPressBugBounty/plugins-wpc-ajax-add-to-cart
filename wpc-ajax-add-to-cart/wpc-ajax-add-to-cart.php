@@ -3,24 +3,23 @@
  * Plugin Name: WPC AJAX Add to Cart for WooCommerce
  * Plugin URI: https://wpclever.net/
  * Description: AJAX add to cart for WooCommerce products.
- * Version: 2.2.2
+ * Version: 2.2.3
  * Author: WPClever
  * Author URI: https://wpclever.net
  * Text Domain: wpc-ajax-add-to-cart
  * Domain Path: /languages/
  * Requires Plugins: woocommerce
- * Requires at least: 4.0
+ * Requires at least: 5.9
  * Tested up to: 7.0
  * WC requires at least: 3.0
- * WC tested up to: 10.8
+ * WC tested up to: 10.9
  * License: GPLv2 or later
  * License URI: http://www.gnu.org/licenses/gpl-2.0.html
  */
 
 defined( 'ABSPATH' ) || exit;
 
-! defined( 'WOOAA_VERSION' ) && define( 'WOOAA_VERSION', '2.2.2' );
-! defined( 'WOOAA_LITE' ) && define( 'WOOAA_LITE', __FILE__ );
+! defined( 'WOOAA_VERSION' ) && define( 'WOOAA_VERSION', '2.2.3' );
 ! defined( 'WOOAA_FILE' ) && define( 'WOOAA_FILE', __FILE__ );
 ! defined( 'WOOAA_URI' ) && define( 'WOOAA_URI', plugin_dir_url( __FILE__ ) );
 ! defined( 'WOOAA_DIR' ) && define( 'WOOAA_DIR', plugin_dir_path( __FILE__ ) );
@@ -52,9 +51,6 @@ if ( ! class_exists( 'WPCleverWooaa' ) && class_exists( 'WC_Product' ) ) {
         function __construct() {
             self::$settings = (array) get_option( 'wooaa_settings', [] );
 
-            // init
-            add_action( 'init', [ $this, 'init' ] );
-
             // frontend
             add_action( 'wp_enqueue_scripts', [ $this, 'enqueue_scripts' ], 99 );
 
@@ -73,12 +69,6 @@ if ( ! class_exists( 'WPCleverWooaa' ) && class_exists( 'WC_Product' ) ) {
                 return apply_filters( 'wooaa_disable_security_check', $check, $context );
             }, 10, 2 );
         }
-
-        function init() {
-            // load text-domain
-            load_plugin_textdomain( 'wpc-ajax-add-to-cart', false, basename( WOOAA_DIR ) . '/languages/' );
-        }
-
         function enqueue_scripts() {
             $ignore_button_class = apply_filters( 'wooaa_ignore_classes', [
                     '.disabled',
@@ -138,7 +128,7 @@ if ( ! class_exists( 'WPCleverWooaa' ) && class_exists( 'WC_Product' ) ) {
         }
 
         function admin_menu_content() {
-            $active_tab = sanitize_key( $_GET['tab'] ?? 'settings' );
+            $active_tab = sanitize_key( wp_unslash( $_GET['tab'] ?? 'settings' ) );
             ?>
             <div class="wpclever_settings_page wrap">
                 <div class="wpclever_settings_page_header">
@@ -161,7 +151,7 @@ if ( ! class_exists( 'WPCleverWooaa' ) && class_exists( 'WC_Product' ) ) {
                     </div>
                 </div>
                 <h2></h2>
-                <?php if ( isset( $_GET['settings-updated'] ) && sanitize_text_field( wp_unslash( $_GET['settings-updated'] ) ) ) { ?>
+                <?php if ( isset( $_GET['settings-updated'] ) && sanitize_text_field( wp_unslash( $_GET['settings-updated'] ?? '' ) ) ) { ?>
                     <div class="notice notice-success is-dismissible">
                         <p><?php esc_html_e( 'Settings updated.', 'wpc-ajax-add-to-cart' ); ?></p>
                     </div>
@@ -237,7 +227,7 @@ if ( ! class_exists( 'WPCleverWooaa' ) && class_exists( 'WC_Product' ) ) {
 
         function ajax_add_to_cart() {
             if ( ! apply_filters( 'wooaa_disable_nonce_check', false, 'add_to_cart' ) ) {
-                if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_key( $_POST['nonce'] ), 'wooaa-security' ) ) {
+                if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['nonce'] ) ), 'wooaa-security' ) ) {
                     die( 'Permissions check failed!' );
                 }
             }
@@ -246,13 +236,13 @@ if ( ! class_exists( 'WPCleverWooaa' ) && class_exists( 'WC_Product' ) ) {
                 wp_die();
             }
 
-            $product_id        = apply_filters( 'woocommerce_add_to_cart_product_id', absint( $_POST['product_id'] ) );
+            $product_id        = apply_filters( 'woocommerce_add_to_cart_product_id', absint( wp_unslash( $_POST['product_id'] ?? '' ) ) );
             $product           = wc_get_product( $product_id );
             $quantity          = wc_stock_amount( sanitize_text_field( wp_unslash( $_POST['quantity'] ?? 1 ) ) );
             $passed_validation = apply_filters( 'woocommerce_add_to_cart_validation', true, $product_id, $quantity );
             $product_status    = get_post_status( $product_id );
-            $variation_id      = absint( $_POST['variation_id'] ?? 0 );
-            $variation         = isset( $_POST['variation'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['variation'] ) ) : [];
+            $variation_id      = absint( wp_unslash( $_POST['variation_id'] ?? 0 ) );
+            $variation         = isset( $_POST['variation'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['variation'] ?? [] ) ) : [];
 
             if ( ! $product ) {
                 $data = [
@@ -266,7 +256,7 @@ if ( ! class_exists( 'WPCleverWooaa' ) && class_exists( 'WC_Product' ) ) {
             if ( $product->get_type() === 'grouped' ) {
                 $was_added_to_cart = false;
                 $added_to_cart     = [];
-                $items             = isset( $_REQUEST['quantity'] ) && is_array( $_REQUEST['quantity'] ) ? array_map( 'intval', wp_unslash( $_REQUEST['quantity'] ) ) : [];
+                $items             = isset( $_REQUEST['quantity'] ) && is_array( $_REQUEST['quantity'] ) ? array_map( 'intval', wp_unslash( $_REQUEST['quantity'] ?? [] ) ) : [];
 
                 if ( ! empty( $items ) ) {
                     $quantity_set = false;
