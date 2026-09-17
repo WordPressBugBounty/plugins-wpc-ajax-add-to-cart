@@ -3,23 +3,22 @@
 Plugin Name: WPC AJAX Add to Cart for WooCommerce
 Plugin URI: https://wpclever.net/
 Description: AJAX add to cart for WooCommerce products.
-Version: 2.2.4
 Author: WPClever
 Author URI: https://wpclever.net
 Text Domain: wpc-ajax-add-to-cart
 Domain Path: /languages/
 Requires Plugins: woocommerce
+Version: 2.2.5
 Requires at least: 5.9
-Tested up to: 7.1
 WC requires at least: 3.0
-WC tested up to: 11.0
+WC tested up to: 11.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 */
 
 defined( 'ABSPATH' ) || exit;
 
-! defined( 'WOOAA_VERSION' ) && define( 'WOOAA_VERSION', '2.2.4' );
+! defined( 'WOOAA_VERSION' ) && define( 'WOOAA_VERSION', '2.2.5' );
 ! defined( 'WOOAA_FILE' ) && define( 'WOOAA_FILE', __FILE__ );
 ! defined( 'WOOAA_URI' ) && define( 'WOOAA_URI', plugin_dir_url( __FILE__ ) );
 ! defined( 'WOOAA_DIR' ) && define( 'WOOAA_DIR', plugin_dir_path( __FILE__ ) );
