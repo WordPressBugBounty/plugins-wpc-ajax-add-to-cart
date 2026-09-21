@@ -8,7 +8,7 @@ Author URI: https://wpclever.net
 Text Domain: wpc-ajax-add-to-cart
 Domain Path: /languages/
 Requires Plugins: woocommerce
-Version: 2.2.5
+Version: 2.2.6
 Requires at least: 5.9
 WC requires at least: 3.0
 WC tested up to: 11.1
@@ -18,7 +18,7 @@ License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
 defined( 'ABSPATH' ) || exit;
 
-! defined( 'WOOAA_VERSION' ) && define( 'WOOAA_VERSION', '2.2.5' );
+! defined( 'WOOAA_VERSION' ) && define( 'WOOAA_VERSION', '2.2.6' );
 ! defined( 'WOOAA_FILE' ) && define( 'WOOAA_FILE', __FILE__ );
 ! defined( 'WOOAA_URI' ) && define( 'WOOAA_URI', plugin_dir_url( __FILE__ ) );
 ! defined( 'WOOAA_DIR' ) && define( 'WOOAA_DIR', plugin_dir_path( __FILE__ ) );
@@ -241,7 +241,26 @@ if ( ! class_exists( 'WPCleverWooaa' ) && class_exists( 'WC_Product' ) ) {
             $passed_validation = apply_filters( 'woocommerce_add_to_cart_validation', true, $product_id, $quantity );
             $product_status    = get_post_status( $product_id );
             $variation_id      = absint( wp_unslash( $_POST['variation_id'] ?? 0 ) );
-            $variation         = isset( $_POST['variation'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['variation'] ?? [] ) ) : [];
+            // Sanitize variation data per attribute type.
+            // Taxonomy attributes (key starts with 'attribute_pa_') use sanitize_title() to preserve
+            // percent-encoded non-Latin slugs (e.g. Hebrew). sanitize_text_field() strips those
+            // encoded characters and causes WooCommerce to reject the selection.
+            // Custom attributes use sanitize_text_field() as their values are plain text.
+            $variation = [];
+
+            if ( isset( $_POST['variation'] ) && is_array( $_POST['variation'] ) ) {
+                foreach ( wp_unslash( $_POST['variation'] ) as $key => $value ) {
+                    $key = sanitize_key( $key );
+
+                    if ( str_starts_with( $key, 'attribute_pa_' ) ) {
+                        // Taxonomy attribute: keep encoded slug intact.
+                        $variation[ $key ] = sanitize_title( wp_unslash( (string) $value ) );
+                    } else {
+                        // Custom attribute: plain text is safe to sanitize as text.
+                        $variation[ $key ] = sanitize_text_field( wp_unslash( (string) $value ) );
+                    }
+                }
+            }
 
             if ( ! $product ) {
                 $data = [
