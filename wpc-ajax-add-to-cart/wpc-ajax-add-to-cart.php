@@ -8,17 +8,17 @@ Author URI: https://wpclever.net
 Text Domain: wpc-ajax-add-to-cart
 Domain Path: /languages/
 Requires Plugins: woocommerce
-Version: 2.2.7
+Version: 2.2.8
 Requires at least: 5.9
 WC requires at least: 3.0
-WC tested up to: 11.2
+WC tested up to: 11.3
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 */
 
 defined( 'ABSPATH' ) || exit;
 
-! defined( 'WOOAA_VERSION' ) && define( 'WOOAA_VERSION', '2.2.7' );
+! defined( 'WOOAA_VERSION' ) && define( 'WOOAA_VERSION', '2.2.8' );
 ! defined( 'WOOAA_FILE' ) && define( 'WOOAA_FILE', __FILE__ );
 ! defined( 'WOOAA_URI' ) && define( 'WOOAA_URI', plugin_dir_url( __FILE__ ) );
 ! defined( 'WOOAA_DIR' ) && define( 'WOOAA_DIR', plugin_dir_path( __FILE__ ) );
@@ -248,18 +248,19 @@ if ( ! class_exists( 'WPCleverWooaa' ) && class_exists( 'WC_Product' ) ) {
             // Custom attributes use sanitize_text_field() as their values are plain text.
             $variation = [];
 
-            if ( isset( $_POST['variation'] ) && is_array( $_POST['variation'] ) ) {
-                foreach ( wp_unslash( $_POST['variation'] ) as $key => $value ) {
-                    $key = sanitize_key( $key );
+            if ( isset( $_POST['variation'] ) && is_array( $_POST['variation'] ) && $product ) {
+                // The variation array is only accepted for variable products (or a variation of one),
+                // and only with the attribute names and values defined by the product itself.
+                $attr_parent = $product->is_type( 'variation' ) ? wc_get_product( $product->get_parent_id() ) : $product;
 
-                    if ( str_starts_with( $key, 'attribute_pa_' ) ) {
-                        // Taxonomy attribute: keep encoded slug intact.
-                        $variation[ $key ] = sanitize_title( wp_unslash( (string) $value ) );
-                    } else {
-                        // Custom attribute: plain text is safe to sanitize as text.
-                        $variation[ $key ] = sanitize_text_field( wp_unslash( (string) $value ) );
-                    }
+                if ( $attr_parent && $attr_parent->is_type( 'variable' ) ) {
+                    $variation = $this->filter_variation_attributes( $attr_parent, wp_unslash( $_POST['variation'] ) );
                 }
+            }
+
+            // Variation ID is meaningless for anything other than a variable product.
+            if ( $product && ! $product->is_type( 'variable' ) && ! $product->is_type( 'variation' ) ) {
+                $variation_id = 0;
             }
 
             if ( ! $product ) {
@@ -361,6 +362,67 @@ if ( ! class_exists( 'WPCleverWooaa' ) && class_exists( 'WC_Product' ) ) {
             }
 
             wp_die();
+        }
+
+        /**
+         * Keep only the variation attributes that are defined by the given variable product.
+         * Returned values always come from the product's own data, never from the request.
+         *
+         * @param WC_Product_Variable $product Parent variable product.
+         * @param array               $raw     Unslashed request data.
+         *
+         * @return array
+         */
+        function filter_variation_attributes( $product, $raw ) {
+            $result = [];
+
+            if ( ! is_array( $raw ) ) {
+                return $result;
+            }
+
+            foreach ( $product->get_attributes() as $attribute ) {
+                if ( ! $attribute->get_variation() ) {
+                    continue;
+                }
+
+                $name = $attribute->get_name();
+                $key  = 'attribute_' . sanitize_title( $name );
+
+                if ( ! isset( $raw[ $key ] ) || ! is_scalar( $raw[ $key ] ) ) {
+                    continue;
+                }
+
+                $value = (string) $raw[ $key ];
+
+                if ( '' === $value ) {
+                    // "Any" selection.
+                    $result[ $key ] = '';
+                    continue;
+                }
+
+                if ( $attribute->is_taxonomy() ) {
+                    // Taxonomy attribute: compare term slugs, keeping encoded slugs intact.
+                    $allowed = wc_get_product_terms( $product->get_id(), $name, [ 'fields' => 'slugs' ] );
+                    $needle  = sanitize_title( $value );
+
+                    foreach ( (array) $allowed as $slug ) {
+                        if ( $slug === $needle || rawurldecode( $slug ) === rawurldecode( $needle ) ) {
+                            $result[ $key ] = $slug;
+                            break;
+                        }
+                    }
+                } else {
+                    // Custom attribute: compare with the options defined on the product.
+                    foreach ( $attribute->get_options() as $option ) {
+                        if ( is_scalar( $option ) && (string) $option === $value ) {
+                            $result[ $key ] = sanitize_text_field( (string) $option );
+                            break;
+                        }
+                    }
+                }
+            }
+
+            return $result;
         }
 
         function action_links( $links, $file ) {
